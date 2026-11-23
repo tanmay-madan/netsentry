@@ -30,6 +30,24 @@ COLUMNS = [
 CATEGORICAL = ["protocol_type", "service", "flag"]
 NUMERIC = [c for c in COLUMNS if c not in CATEGORICAL]
 
+# attack type -> family (DoS, Probe, R2L = remote-to-local, U2R = user-to-root)
+FAMILY = {
+    "normal": "normal",
+    # DoS
+    "back": "dos", "land": "dos", "neptune": "dos", "pod": "dos", "smurf": "dos", "teardrop": "dos",
+    "apache2": "dos", "mailbomb": "dos", "processtable": "dos", "udpstorm": "dos",
+    # Probe
+    "ipsweep": "probe", "nmap": "probe", "portsweep": "probe", "satan": "probe", "mscan": "probe", "saint": "probe",
+    # R2L
+    "ftp_write": "r2l", "guess_passwd": "r2l", "imap": "r2l", "multihop": "r2l", "phf": "r2l", "spy": "r2l",
+    "warezclient": "r2l", "warezmaster": "r2l", "named": "r2l", "sendmail": "r2l", "snmpgetattack": "r2l",
+    "snmpguess": "r2l", "worm": "r2l", "xlock": "r2l", "xsnoop": "r2l", "httptunnel": "r2l",
+    # U2R
+    "buffer_overflow": "u2r", "loadmodule": "u2r", "perl": "u2r", "rootkit": "u2r", "ps": "u2r",
+    "sqlattack": "u2r", "xterm": "u2r",
+}
+FAMILIES = ["normal", "dos", "probe", "r2l", "u2r"]
+
 def download(force: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     for name in FILES.values():
@@ -46,7 +64,8 @@ def load(split: str) -> pd.DataFrame:
     if not path.exists():
         download()
     df = pd.read_csv(path, header=None, names=COLUMNS + ["attack", "difficulty"])
-    df["is_attack"] = (df["attack"] != "normal").astype(int)
+    df["family"] = df["attack"].map(FAMILY).fillna("unknown")
+    df["is_attack"] = (df["family"] != "normal").astype(int)
     return df
 
 
@@ -54,4 +73,4 @@ if __name__ == "__main__":
     download()
     tr, te = load("train"), load("test")
     print(tr.shape, te.shape)
-    print(tr["attack"].value_counts().head(10).to_dict())
+    print(tr["family"].value_counts().to_dict())
