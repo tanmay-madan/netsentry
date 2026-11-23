@@ -69,8 +69,15 @@ def load(split: str) -> pd.DataFrame:
     return df
 
 
+def novel_attacks(train: pd.DataFrame, test: pd.DataFrame) -> list[str]:
+    """Attack types in the test set that the model never saw in training."""
+    return sorted(set(test["attack"]) - set(train["attack"]))
+
+
 if __name__ == "__main__":
     download()
     tr, te = load("train"), load("test")
     print(tr.shape, te.shape)
     print(tr["family"].value_counts().to_dict())
+    print(te["family"].value_counts().to_dict())
+    print("novel in test:", novel_attacks(tr, te))
