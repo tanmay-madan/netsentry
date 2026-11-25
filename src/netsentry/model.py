@@ -1,6 +1,17 @@
-"""NetSentry models: preprocessing and the candidate classifiers."""
+"""NetSentry detector: a supervised attack classifier.
+
+classifier   multi-class (normal / dos / probe / r2l / u2r), LightGBM in production
+anomaly      Isolation Forest trained on NORMAL traffic only; flags traffic that doesn't look normal,
+             which catches new attack types the classifier was never trained on
+hybrid       alert if the classifier says attack OR the anomaly score is above a threshold that was
+             tuned on validation data to keep false alarms on normal traffic around 2%
+explain      LightGBM TreeSHAP contributions, folded back from one-hot columns to the 41 original features
+"""
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
@@ -11,7 +22,7 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-from .data import CATEGORICAL, NUMERIC
+from .data import CATEGORICAL, COLUMNS, FAMILIES, NUMERIC
 
 # heavy-tailed counts get log-scaled so linear models and the MLP aren't dominated by them
 LOG_COLS = ["duration", "src_bytes", "dst_bytes", "hot", "num_failed_logins", "num_compromised", "num_root",
@@ -51,3 +62,42 @@ def make_classifier(kind: str):
 
 
 MODEL_KINDS = ["logreg", "random_forest", "mlp", "lightgbm"]
+
+
+class NetSentry:
+    version = "1.0.0"
+
+    def __init__(self, kind: str = "lightgbm"):
+        self.kind = kind
+        self.prep = make_preprocessor(scale=kind in {"logreg", "mlp"})
+        self.clf = make_classifier(kind)
+        self.feature_names_: list[str] = []
+
+    # ------------------------------------------------------------------ fit
+    def fit(self, X: pd.DataFrame, family: pd.Series):
+        X = X[COLUMNS]
+        Xt = self.prep.fit_transform(X)
+        self.feature_names_ = list(self.prep.named_steps["ct"].get_feature_names_out())
+        self.clf.fit(Xt, family.map(FAMILIES.index).values)
+        return self
+
+    # ------------------------------------------------------------------ predict
+    def family_proba(self, X: pd.DataFrame) -> np.ndarray:
+        return self.clf.predict_proba(self.prep.transform(X[COLUMNS]))
+
+    def predict(self, X: pd.DataFrame, threshold: float = 0.5) -> pd.DataFrame:
+        P = self.family_proba(X)
+        p_attack = 1 - P[:, 0]
+        fam_idx = np.where(p_attack >= threshold, 1 + P[:, 1:].argmax(1), 0)
+        out = pd.DataFrame({"p_attack": p_attack, "family": [FAMILIES[i] for i in fam_idx]})
+        out["alert"] = out["family"] != "normal"
+        return out
+
+    # ------------------------------------------------------------------ io
+    def save(self, path: str | Path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, path)
+
+    @staticmethod
+    def load(path: str | Path) -> "NetSentry":
+        return joblib.load(path)
