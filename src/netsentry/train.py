@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, classification_report, f1_score
 
 from .data import load, novel_attacks
 from .model import NetSentry
@@ -17,6 +17,7 @@ def main():
     is_new = test["attack"].isin(novel).values
     print(f"accuracy {accuracy_score(y, alert):.3f}  f1 {f1_score(y, alert):.3f}")
     print(f"new attack types caught: {alert[is_new].mean():.3f}")
+    print(classification_report(test["family"], pred["family"]))
 
 
 if __name__ == "__main__":
