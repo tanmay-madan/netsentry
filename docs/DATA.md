@@ -19,3 +19,13 @@ and test records weighted towards harder examples. Each row is one network conne
 - **Probe:** reconnaissance (portsweep, ipsweep, nmap, satan).
 - **R2L:** an outside attacker gaining local access (guess_passwd, warezmaster, imap).
 - **U2R:** a local user gaining root (buffer_overflow, rootkit, perl).
+
+## Findings from the first evaluation
+- **17 attack types appear only in the test set** (3,750 connections), e.g. mscan, apache2, processtable,
+  snmpguess, snmpgetattack. A classifier trained only on known types misses most of them.
+- **R2L is heavily under-represented in training** (995 vs 2,887 in test), and most test R2L traffic is
+  `snmpgetattack` / `snmpguess`, which looks like ordinary SNMP traffic: same service, same flag, similar byte counts.
+  Expect low R2L recall from any feature-based model on this split.
+- **U2R has only 52 training examples**, so class weighting matters.
+
+Next step: add an anomaly detector trained on normal traffic only, to catch attacks the classifier has never seen.
