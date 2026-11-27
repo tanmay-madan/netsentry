@@ -67,22 +67,29 @@ MODEL_KINDS = ["logreg", "random_forest", "mlp", "lightgbm"]
 class NetSentry:
     version = "1.0.0"
 
-    def __init__(self, kind: str = "lightgbm"):
+    def __init__(self, kind: str = "lightgbm", hybrid: bool = True):
         self.kind = kind
+        self.hybrid = hybrid
         self.prep = make_preprocessor(scale=kind in {"logreg", "mlp"})
         self.clf = make_classifier(kind)
         self.iso_prep = make_preprocessor(scale=True)
         self.iso = IsolationForest(n_estimators=200, contamination="auto", random_state=7, n_jobs=2)
+        self.anomaly_threshold = None
         self.feature_names_: list[str] = []
 
     # ------------------------------------------------------------------ fit
-    def fit(self, X: pd.DataFrame, family: pd.Series):
+    def fit(self, X: pd.DataFrame, family: pd.Series, X_val=None, fam_val=None, target_fpr: float = 0.02):
         X = X[COLUMNS]
         Xt = self.prep.fit_transform(X)
         self.feature_names_ = list(self.prep.named_steps["ct"].get_feature_names_out())
         self.clf.fit(Xt, family.map(FAMILIES.index).values)
         normal = X[family.values == "normal"]
         self.iso.fit(self.iso_prep.fit_transform(normal))
+        # tune the anomaly threshold on held-out normal traffic (never on the test set)
+        if X_val is not None:
+            nv = X_val[COLUMNS][fam_val.values == "normal"]
+            scores = self.anomaly_score(nv)
+            self.anomaly_threshold = float(np.quantile(scores, 1 - target_fpr))
         return self
 
     # ------------------------------------------------------------------ predict
@@ -99,7 +106,11 @@ class NetSentry:
         fam_idx = np.where(p_attack >= threshold, 1 + P[:, 1:].argmax(1), 0)
         out = pd.DataFrame({"p_attack": p_attack, "family": [FAMILIES[i] for i in fam_idx]})
         out["anomaly"] = self.anomaly_score(X)
-        out["alert"] = out["family"] != "normal"
+        out["novel"] = False
+        if self.hybrid and self.anomaly_threshold is not None:
+            novel = (out["family"] == "normal") & (out["anomaly"] > self.anomaly_threshold)
+            out.loc[novel, "novel"] = True
+        out["alert"] = (out["family"] != "normal") | out["novel"]
         return out
 
     # ------------------------------------------------------------------ io
