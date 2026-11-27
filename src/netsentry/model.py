@@ -1,4 +1,4 @@
-"""NetSentry detector: a supervised attack classifier.
+"""NetSentry detector: a supervised attack classifier + an anomaly detector for attacks it has never seen.
 
 classifier   multi-class (normal / dos / probe / r2l / u2r), LightGBM in production
 anomaly      Isolation Forest trained on NORMAL traffic only; flags traffic that doesn't look normal,
@@ -16,7 +16,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
@@ -71,6 +71,8 @@ class NetSentry:
         self.kind = kind
         self.prep = make_preprocessor(scale=kind in {"logreg", "mlp"})
         self.clf = make_classifier(kind)
+        self.iso_prep = make_preprocessor(scale=True)
+        self.iso = IsolationForest(n_estimators=200, contamination="auto", random_state=7, n_jobs=2)
         self.feature_names_: list[str] = []
 
     # ------------------------------------------------------------------ fit
@@ -79,17 +81,24 @@ class NetSentry:
         Xt = self.prep.fit_transform(X)
         self.feature_names_ = list(self.prep.named_steps["ct"].get_feature_names_out())
         self.clf.fit(Xt, family.map(FAMILIES.index).values)
+        normal = X[family.values == "normal"]
+        self.iso.fit(self.iso_prep.fit_transform(normal))
         return self
 
     # ------------------------------------------------------------------ predict
     def family_proba(self, X: pd.DataFrame) -> np.ndarray:
         return self.clf.predict_proba(self.prep.transform(X[COLUMNS]))
 
+    def anomaly_score(self, X: pd.DataFrame) -> np.ndarray:
+        """Higher = less like normal traffic."""
+        return -self.iso.score_samples(self.iso_prep.transform(X[COLUMNS]))
+
     def predict(self, X: pd.DataFrame, threshold: float = 0.5) -> pd.DataFrame:
         P = self.family_proba(X)
         p_attack = 1 - P[:, 0]
         fam_idx = np.where(p_attack >= threshold, 1 + P[:, 1:].argmax(1), 0)
         out = pd.DataFrame({"p_attack": p_attack, "family": [FAMILIES[i] for i in fam_idx]})
+        out["anomaly"] = self.anomaly_score(X)
         out["alert"] = out["family"] != "normal"
         return out
 
