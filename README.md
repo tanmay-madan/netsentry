@@ -2,7 +2,12 @@
 
 Machine-learning network intrusion detection on NSL-KDD.
 
-Work in progress. The plan: a classifier for known attack types plus an anomaly detector for attacks
+Work in progress.
+
+First results on the official test set (LightGBM + Isolation Forest): 83.7% accuracy,
+63.5% of never-seen attack types caught (35.9% without the anomaly detector), 3.2% false alarms.
+
+The plan: a classifier for known attack types plus an anomaly detector for attacks
 that never appear in training, with explanations for every alert.
 
 ## Data
