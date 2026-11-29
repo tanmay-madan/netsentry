@@ -22,7 +22,7 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-from .data import CATEGORICAL, COLUMNS, FAMILIES, NUMERIC
+from .data import CATEGORICAL, COLUMNS, FAMILIES, FEATURE_TEXT, NUMERIC
 
 # heavy-tailed counts get log-scaled so linear models and the MLP aren't dominated by them
 LOG_COLS = ["duration", "src_bytes", "dst_bytes", "hot", "num_failed_logins", "num_compromised", "num_root",
@@ -113,6 +113,27 @@ class NetSentry:
         out["alert"] = (out["family"] != "normal") | out["novel"]
         return out
 
+    # ------------------------------------------------------------------ explain
+    def explain(self, row: pd.DataFrame, k: int = 6) -> list[dict]:
+        """Top features pushing this connection toward the predicted class (TreeSHAP, LightGBM only)."""
+        if self.kind != "lightgbm":
+            return []
+        Xt = self.prep.transform(row[COLUMNS])
+        contrib = self.clf.predict_proba(Xt, pred_contrib=True)  # (1, n_classes*(n_features+1))
+        n = len(self.feature_names_) + 1
+        P = self.clf.predict_proba(Xt)[0]
+        cls = int(P.argmax())
+        c = contrib[0, cls * n:(cls + 1) * n - 1]
+        # fold one-hot columns back to their original feature
+        agg: dict[str, float] = {}
+        for name, v in zip(self.feature_names_, c):
+            base = next((cat for cat in CATEGORICAL if name.startswith(cat + "_")), name)
+            agg[base] = agg.get(base, 0.0) + float(v)
+        r = row.iloc[0]
+        items = sorted(agg.items(), key=lambda kv: -abs(kv[1]))[:k]
+        return [{"feature": f, "label": FEATURE_TEXT.get(f, f), "value": _fmt(r[f]), "impact": round(v, 3),
+                 "toward": FAMILIES[cls]} for f, v in items]
+
     # ------------------------------------------------------------------ io
     def save(self, path: str | Path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -121,3 +142,11 @@ class NetSentry:
     @staticmethod
     def load(path: str | Path) -> "NetSentry":
         return joblib.load(path)
+
+
+def _fmt(v):
+    if isinstance(v, (np.floating, float)):
+        return round(float(v), 3)
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    return v
