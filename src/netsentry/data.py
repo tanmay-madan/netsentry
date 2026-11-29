@@ -72,6 +72,50 @@ FAMILY_INFO = {
     },
 }
 
+# plain-English names for the features the model leans on most (used in explanations)
+FEATURE_TEXT = {
+    "duration": "connection length (s)",
+    "protocol_type": "protocol",
+    "service": "destination service",
+    "flag": "connection status flag",
+    "src_bytes": "bytes sent by source",
+    "dst_bytes": "bytes sent back",
+    "land": "source and destination are identical",
+    "wrong_fragment": "malformed packet fragments",
+    "urgent": "urgent packets",
+    "hot": "suspicious 'hot' actions",
+    "num_failed_logins": "failed login attempts",
+    "logged_in": "successfully logged in",
+    "num_compromised": "compromise indicators",
+    "root_shell": "root shell obtained",
+    "su_attempted": "'su root' attempted",
+    "num_root": "root accesses",
+    "num_file_creations": "files created",
+    "num_shells": "shells opened",
+    "num_access_files": "access-control files touched",
+    "is_guest_login": "guest login",
+    "count": "connections to same host (last 2 s)",
+    "srv_count": "connections to same service (last 2 s)",
+    "serror_rate": "SYN error rate (same host)",
+    "srv_serror_rate": "SYN error rate (same service)",
+    "rerror_rate": "rejected connection rate (same host)",
+    "srv_rerror_rate": "rejected connection rate (same service)",
+    "same_srv_rate": "share of connections to same service",
+    "diff_srv_rate": "share of connections to different services",
+    "srv_diff_host_rate": "share of connections to different hosts",
+    "dst_host_count": "connections to this host (last 100)",
+    "dst_host_srv_count": "connections to this service (last 100)",
+    "dst_host_same_srv_rate": "host: share to same service",
+    "dst_host_diff_srv_rate": "host: share to different services",
+    "dst_host_same_src_port_rate": "host: share from same source port",
+    "dst_host_srv_diff_host_rate": "host: service spread across hosts",
+    "dst_host_serror_rate": "host: SYN error rate",
+    "dst_host_srv_serror_rate": "host: service SYN error rate",
+    "dst_host_rerror_rate": "host: rejected rate",
+    "dst_host_srv_rerror_rate": "host: service rejected rate",
+}
+
+
 def download(force: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     for name in FILES.values():
