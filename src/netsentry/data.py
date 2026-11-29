@@ -48,6 +48,30 @@ FAMILY = {
 }
 FAMILIES = ["normal", "dos", "probe", "r2l", "u2r"]
 
+FAMILY_INFO = {
+    "normal": {"name": "Normal traffic", "mitre": None, "response": "No action needed."},
+    "dos": {
+        "name": "Denial of service",
+        "mitre": {"id": "T1498 / T1499", "name": "Network / Endpoint Denial of Service"},
+        "response": "Rate-limit or block the source, enable SYN cookies, and alert the network team if the service is degrading.",
+    },
+    "probe": {
+        "name": "Scanning / probing",
+        "mitre": {"id": "T1046", "name": "Network Service Discovery"},
+        "response": "Usually reconnaissance before an attack. Block the scanning host and check what else it touched.",
+    },
+    "r2l": {
+        "name": "Remote access attempt",
+        "mitre": {"id": "T1110 / T1190", "name": "Brute Force / Exploit Public-Facing Application"},
+        "response": "Lock affected accounts, check login logs for success after failures, and patch the exposed service.",
+    },
+    "u2r": {
+        "name": "Privilege escalation",
+        "mitre": {"id": "T1068", "name": "Exploitation for Privilege Escalation"},
+        "response": "Treat as a compromised host: isolate it, preserve evidence, and reset credentials.",
+    },
+}
+
 def download(force: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     for name in FILES.values():
