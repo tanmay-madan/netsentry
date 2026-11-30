@@ -1,0 +1,366 @@
+{
+  "production_model": "lightgbm",
+  "datasets": {
+    "train": 125973,
+    "test": 22544,
+    "validation_from_train": 25195,
+    "train_families": {
+      "normal": 67343,
+      "dos": 45927,
+      "probe": 11656,
+      "r2l": 995,
+      "u2r": 52
+    },
+    "test_families": {
+      "normal": 9711,
+      "dos": 7458,
+      "r2l": 2887,
+      "probe": 2421,
+      "u2r": 67
+    },
+    "new_attack_types": [
+      "apache2",
+      "httptunnel",
+      "mailbomb",
+      "mscan",
+      "named",
+      "processtable",
+      "ps",
+      "saint",
+      "sendmail",
+      "snmpgetattack",
+      "snmpguess",
+      "sqlattack",
+      "udpstorm",
+      "worm",
+      "xlock",
+      "xsnoop",
+      "xterm"
+    ],
+    "new_attack_connections": 3750
+  },
+  "anomaly_threshold": 0.5339036087174927,
+  "comparison": {
+    "logreg": {
+      "classifier_only": {
+        "accuracy": 0.7937,
+        "precision": 0.9132,
+        "recall": 0.7046,
+        "f1": 0.7955,
+        "false_alarm_rate": 0.0885,
+        "roc_auc": 0.9174,
+        "new_attack_detection": 0.4048,
+        "known_attack_detection": 0.8284,
+        "family_accuracy": 0.7731,
+        "latency_ms_per_connection": 0.0107
+      },
+      "hybrid": {
+        "accuracy": 0.8274,
+        "precision": 0.916,
+        "recall": 0.7672,
+        "f1": 0.835,
+        "false_alarm_rate": 0.093,
+        "roc_auc": 0.9174,
+        "new_attack_detection": 0.6107,
+        "known_attack_detection": 0.8318,
+        "family_accuracy": 0.7731,
+        "latency_ms_per_connection": 0.0102
+      }
+    },
+    "random_forest": {
+      "classifier_only": {
+        "accuracy": 0.7541,
+        "precision": 0.9677,
+        "recall": 0.5876,
+        "f1": 0.7312,
+        "false_alarm_rate": 0.0259,
+        "roc_auc": 0.9586,
+        "new_attack_detection": 0.1832,
+        "known_attack_detection": 0.7546,
+        "family_accuracy": 0.7426,
+        "latency_ms_per_connection": 0.0211
+      },
+      "hybrid": {
+        "accuracy": 0.8199,
+        "precision": 0.9675,
+        "recall": 0.7074,
+        "f1": 0.8172,
+        "false_alarm_rate": 0.0314,
+        "roc_auc": 0.9586,
+        "new_attack_detection": 0.5805,
+        "known_attack_detection": 0.7598,
+        "family_accuracy": 0.7426,
+        "latency_ms_per_connection": 0.0211
+      }
+    },
+    "mlp": {
+      "classifier_only": {
+        "accuracy": 0.7712,
+        "precision": 0.9648,
+        "recall": 0.6207,
+        "f1": 0.7554,
+        "false_alarm_rate": 0.03,
+        "roc_auc": 0.9113,
+        "new_attack_detection": 0.1976,
+        "known_attack_detection": 0.7953,
+        "family_accuracy": 0.7611,
+        "latency_ms_per_connection": 0.0126
+      },
+      "hybrid": {
+        "accuracy": 0.8366,
+        "precision": 0.9661,
+        "recall": 0.739,
+        "f1": 0.8374,
+        "false_alarm_rate": 0.0343,
+        "roc_auc": 0.9113,
+        "new_attack_detection": 0.5923,
+        "known_attack_detection": 0.7995,
+        "family_accuracy": 0.7611,
+        "latency_ms_per_connection": 0.0124
+      }
+    },
+    "lightgbm": {
+      "classifier_only": {
+        "accuracy": 0.7908,
+        "precision": 0.9683,
+        "recall": 0.6539,
+        "f1": 0.7806,
+        "false_alarm_rate": 0.0283,
+        "roc_auc": 0.9674,
+        "new_attack_detection": 0.3595,
+        "known_attack_detection": 0.7754,
+        "family_accuracy": 0.775,
+        "latency_ms_per_connection": 0.1113
+      },
+      "hybrid": {
+        "accuracy": 0.8372,
+        "precision": 0.9683,
+        "recall": 0.7381,
+        "f1": 0.8377,
+        "false_alarm_rate": 0.0319,
+        "roc_auc": 0.9674,
+        "new_attack_detection": 0.6352,
+        "known_attack_detection": 0.7806,
+        "family_accuracy": 0.775,
+        "latency_ms_per_connection": 0.1074
+      }
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "normal",
+      "dos",
+      "probe",
+      "r2l",
+      "u2r"
+    ],
+    "matrix": [
+      [
+        9436,
+        67,
+        204,
+        2,
+        2
+      ],
+      [
+        1119,
+        6166,
+        173,
+        0,
+        0
+      ],
+      [
+        606,
+        165,
+        1650,
+        0,
+        0
+      ],
+      [
+        2668,
+        0,
+        12,
+        204,
+        3
+      ],
+      [
+        49,
+        0,
+        0,
+        2,
+        16
+      ]
+    ]
+  },
+  "per_family": {
+    "dos": {
+      "n": 7458,
+      "detected": 0.9009,
+      "right_family": 0.8268
+    },
+    "probe": {
+      "n": 2421,
+      "detected": 0.9773,
+      "right_family": 0.6815
+    },
+    "r2l": {
+      "n": 2887,
+      "detected": 0.1244,
+      "right_family": 0.0707
+    },
+    "u2r": {
+      "n": 67,
+      "detected": 0.4179,
+      "right_family": 0.2388
+    }
+  },
+  "per_new_attack": {
+    "apache2": {
+      "n": 737,
+      "family": "dos",
+      "detected": 0.9701
+    },
+    "httptunnel": {
+      "n": 133,
+      "family": "r2l",
+      "detected": 0.8195
+    },
+    "mailbomb": {
+      "n": 293,
+      "family": "dos",
+      "detected": 0.0
+    },
+    "mscan": {
+      "n": 996,
+      "family": "probe",
+      "detected": 0.9478
+    },
+    "named": {
+      "n": 17,
+      "family": "r2l",
+      "detected": 0.3529
+    },
+    "processtable": {
+      "n": 685,
+      "family": "dos",
+      "detected": 0.4029
+    },
+    "ps": {
+      "n": 15,
+      "family": "u2r",
+      "detected": 0.3333
+    },
+    "saint": {
+      "n": 319,
+      "family": "probe",
+      "detected": 0.9906
+    },
+    "sendmail": {
+      "n": 14,
+      "family": "r2l",
+      "detected": 0.0
+    },
+    "snmpgetattack": {
+      "n": 178,
+      "family": "r2l",
+      "detected": 0.0
+    },
+    "snmpguess": {
+      "n": 331,
+      "family": "r2l",
+      "detected": 0.0
+    },
+    "sqlattack": {
+      "n": 2,
+      "family": "u2r",
+      "detected": 0.0
+    },
+    "udpstorm": {
+      "n": 2,
+      "family": "dos",
+      "detected": 1.0
+    },
+    "worm": {
+      "n": 2,
+      "family": "r2l",
+      "detected": 0.0
+    },
+    "xlock": {
+      "n": 9,
+      "family": "r2l",
+      "detected": 0.0
+    },
+    "xsnoop": {
+      "n": 4,
+      "family": "r2l",
+      "detected": 0.5
+    },
+    "xterm": {
+      "n": 13,
+      "family": "u2r",
+      "detected": 0.5385
+    }
+  },
+  "feature_importance": [
+    {
+      "feature": "service",
+      "label": "destination service",
+      "share": 0.1814
+    },
+    {
+      "feature": "src_bytes",
+      "label": "bytes sent by source",
+      "share": 0.1423
+    },
+    {
+      "feature": "dst_bytes",
+      "label": "bytes sent back",
+      "share": 0.1084
+    },
+    {
+      "feature": "dst_host_srv_count",
+      "label": "connections to this service (last 100)",
+      "share": 0.1044
+    },
+    {
+      "feature": "flag",
+      "label": "connection status flag",
+      "share": 0.0713
+    },
+    {
+      "feature": "count",
+      "label": "connections to same host (last 2 s)",
+      "share": 0.0697
+    },
+    {
+      "feature": "dst_host_diff_srv_rate",
+      "label": "host: share to different services",
+      "share": 0.053
+    },
+    {
+      "feature": "dst_host_serror_rate",
+      "label": "host: SYN error rate",
+      "share": 0.0529
+    },
+    {
+      "feature": "dst_host_count",
+      "label": "connections to this host (last 100)",
+      "share": 0.034
+    },
+    {
+      "feature": "protocol_type",
+      "label": "protocol",
+      "share": 0.0262
+    },
+    {
+      "feature": "is_guest_login",
+      "label": "guest login",
+      "share": 0.0221
+    },
+    {
+      "feature": "diff_srv_rate",
+      "label": "share of connections to different services",
+      "share": 0.0138
+    }
+  ]
+}
