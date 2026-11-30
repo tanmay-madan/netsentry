@@ -22,7 +22,7 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-from .data import CATEGORICAL, COLUMNS, FAMILIES, FEATURE_TEXT, NUMERIC
+from .data import CATEGORICAL, COLUMNS, FAMILIES, FAMILY_INFO, FEATURE_TEXT, NUMERIC
 
 # heavy-tailed counts get log-scaled so linear models and the MLP aren't dominated by them
 LOG_COLS = ["duration", "src_bytes", "dst_bytes", "hot", "num_failed_logins", "num_compromised", "num_root",
@@ -133,6 +133,29 @@ class NetSentry:
         items = sorted(agg.items(), key=lambda kv: -abs(kv[1]))[:k]
         return [{"feature": f, "label": FEATURE_TEXT.get(f, f), "value": _fmt(r[f]), "impact": round(v, 3),
                  "toward": FAMILIES[cls]} for f, v in items]
+
+    def analyze(self, row: pd.DataFrame) -> dict:
+        pred = self.predict(row).iloc[0]
+        P = self.family_proba(row)[0]
+        fam = pred["family"]
+        verdict = "attack" if fam != "normal" else ("anomaly" if pred["novel"] else "normal")
+        info = FAMILY_INFO[fam] if fam != "normal" else (
+            {"name": "Unusual traffic (possible new attack)", "mitre": None,
+             "response": "Doesn't match any known attack, but doesn't look like normal traffic either. Review this host's activity."}
+            if pred["novel"] else FAMILY_INFO["normal"])
+        return {
+            "verdict": verdict,
+            "family": fam,
+            "family_name": info["name"],
+            "attack_probability": round(float(pred["p_attack"]), 4),
+            "family_probabilities": {f: round(float(p), 4) for f, p in zip(FAMILIES, P)},
+            "anomaly_score": round(float(pred["anomaly"]), 4),
+            "anomaly_threshold": round(self.anomaly_threshold, 4) if self.anomaly_threshold else None,
+            "mitre": info["mitre"],
+            "response": info["response"],
+            "explanation": self.explain(row),
+            "model": {"kind": self.kind, "version": self.version, "hybrid": self.hybrid},
+        }
 
     # ------------------------------------------------------------------ io
     def save(self, path: str | Path):
