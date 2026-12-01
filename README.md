@@ -18,3 +18,11 @@ The test set contains 17 attack types that don't exist in the training set.
 pip install -r requirements.txt
 PYTHONPATH=src python -m netsentry.data
 ```
+
+## API (in progress)
+```bash
+PYTHONPATH=src uvicorn netsentry.api:app --reload --app-dir src
+curl localhost:8000/health
+curl -X POST localhost:8000/api/analyze -H "content-type: application/json" \
+  -d '{"protocol_type": "tcp", "service": "private", "flag": "S0", "values": {"count": 250, "serror_rate": 1}}'
+```
