@@ -11,6 +11,7 @@ from functools import lru_cache
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .data import COLUMNS
@@ -23,6 +24,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 
 app = FastAPI(title="NetSentry API", version=NetSentry.version,
               description="Machine-learning network intrusion detection with explanations and new-attack detection.")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
 @lru_cache(maxsize=1)
