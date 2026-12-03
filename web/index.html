@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetSentry: network intrusion monitor</title>
+<meta name="description" content="Machine-learning intrusion detection that explains every alert and catches attacks it has never seen.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d2830'/%3E%3Cpath d='M6 21h20M6 16h14M6 11h8' stroke='%23f0a48a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Plex";src:url(/static/fonts/plex-sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Plex";src:url(/static/fonts/plex-sans-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Plex";src:url(/static/fonts/plex-sans-600.woff2) format("woff2");font-weight:600 700;font-display:swap}
+@font-face{font-family:"PlexC";src:url(/static/fonts/plex-cond-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"PlexC";src:url(/static/fonts/plex-cond-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"PlexC";src:url(/static/fonts/plex-cond-700.woff2) format("woff2");font-weight:700 800;font-display:swap}
+[hidden]{display:none!important}
+:root{
+  --console:#1d2830; --panel:#24333e; --panel2:#2b3c48; --line:#3a4f5f; --text:#e9eef1; --muted:#9fb3c0;
+  --ink:#16222a;
+  --s-normal:#d6dfe5; --s-dos:#f0a48a; --s-probe:#f1cf68; --s-r2l:#93c3ee; --s-u2r:#cfa6ee; --s-anom:#f4efc6;
+  --c:"PlexC", "Arial Narrow", sans-serif; --b:"Plex", system-ui, sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--console);color:var(--text);font:15px/1.5 var(--b)}
+a{color:var(--text)}
+button{font:inherit;cursor:pointer;color:inherit}
+:focus-visible{outline:2px solid var(--s-probe);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--c);margin:0;letter-spacing:.005em}
+
+/* header */
+header{border-bottom:1px solid var(--line);background:#19232a}
+.bar{display:flex;align-items:center;gap:20px;height:60px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:700 21px var(--c);text-decoration:none}
+nav{display:flex;gap:2px;margin-left:auto}
+nav button{border:0;background:none;color:var(--muted);padding:8px 14px;border-radius:6px;font-weight:500;white-space:nowrap}
+nav button[aria-selected="true"]{background:var(--panel2);color:var(--text)}
+.live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.pulse{width:8px;height:8px;border-radius:50%;background:#6fd39a;box-shadow:0 0 0 0 rgba(111,211,154,.6);animation:pulse 2s infinite}
+.paused .pulse{background:var(--muted);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(111,211,154,0)}100%{box-shadow:0 0 0 0 rgba(111,211,154,0)}}
+@media (max-width:760px){nav{margin-left:0;width:100%;overflow-x:auto}.bar{height:auto;padding:10px 0}}
+
+/* intro */
+.intro{padding:26px 0 18px;display:flex;gap:30px;align-items:flex-end;flex-wrap:wrap}
+.intro h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:700;max-width:640px}
+.intro p{color:var(--muted);margin:10px 0 0;max-width:62ch}
+.controls{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:7px;font-weight:500}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--s-probe);color:var(--ink);border-color:var(--s-probe);font-weight:600}
+select.btn{appearance:none;padding-right:26px;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239fb3c0' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center}
+
+/* live layout */
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:20px;padding-bottom:50px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.panel-h{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px 10px}
+.panel-h h2{font-size:17px;font-weight:600}
+.small{font-size:13px}.muted{color:var(--muted)}
+
+/* the strip board: the memorable thing */
+.board{padding:4px 12px 14px;display:grid;gap:6px;min-height:640px;align-content:start}
+.colhead{display:grid;grid-template-columns:var(--cols);gap:10px;padding:0 12px 2px 20px;font:500 12px var(--c);color:var(--muted)}
+.strip{--cols:66px minmax(200px,1.9fr) minmax(100px,.9fr) 92px minmax(140px,1.1fr) 46px;
+  display:grid;grid-template-columns:var(--cols);gap:10px;align-items:center;
+  background:var(--s-normal);color:var(--ink);border-radius:4px 7px 7px 4px;padding:8px 12px 8px 20px;position:relative;
+  font:500 14px/1.2 var(--c);text-align:left;border:0;width:100%;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.strip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:4px 0 0 4px;background:rgba(22,34,42,.18)}
+.strip:hover{filter:brightness(1.05)}
+.strip.sel{outline:2px solid #fff;outline-offset:1px}
+.strip.dos{background:var(--s-dos)}.strip.probe{background:var(--s-probe)}.strip.r2l{background:var(--s-r2l)}.strip.u2r{background:var(--s-u2r)}
+.strip.anomaly{background:var(--s-anom);background-image:repeating-linear-gradient(-45deg,transparent 0 9px,rgba(22,34,42,.06) 9px 11px)}
+.strip.alert::before{background:var(--ink)}
+.strip .t{opacity:.7}
+.strip .addr{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip .addr span{opacity:.55;font-weight:500}
+.strip .svc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip .by{text-align:right;font-variant-numeric:tabular-nums;opacity:.85}
+.strip .v{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip .c{text-align:right;font-variant-numeric:tabular-nums}
+.strip.feed{animation:feed .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes feed{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+@media (max-width:640px){.strip{--cols:minmax(0,1.3fr) minmax(0,1fr) 44px}.strip .t,.strip .svc,.strip .by,.strip .dst{display:none}.colhead{display:none}}
+
+/* side */
+.side{display:grid;gap:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.stat{background:var(--panel);padding:12px 14px}
+.stat b{display:block;font:700 26px/1 var(--c);margin-bottom:4px;font-variant-numeric:tabular-nums}
+.fam{display:grid;grid-template-columns:150px 1fr 44px;gap:10px;align-items:center;font-size:13.5px;padding:3px 16px}
+.fam i{display:block;height:10px;border-radius:3px;transition:width .4s}
+.fam b{text-align:right;font:600 14px var(--c);font-variant-numeric:tabular-nums}
+.spark{padding:4px 16px 14px}
+.detail{padding:16px}
+.detail h3{font-size:22px;font-weight:700;line-height:1.15}
+.pill{display:inline-block;font:600 12.5px var(--c);padding:2px 9px;border-radius:99px;color:var(--ink)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:12px 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.impact{display:grid;grid-template-columns:minmax(0,1fr) 70px 80px;gap:10px;align-items:center;font-size:13.5px;padding:5px 0;border-top:1px solid var(--line)}
+.impact .bar2{height:8px;border-radius:3px;background:var(--s-probe)}
+.impact .val{text-align:right;font:500 13.5px var(--c);color:var(--muted)}
+.resp{background:var(--panel2);border-radius:9px;padding:12px 14px;margin-top:14px;font-size:14px}
+.truth{font-size:12.5px;color:var(--muted);margin-top:12px}
+.empty{padding:28px 16px;color:var(--muted);text-align:center}
+
+/* other views */
+.page{max-width:980px;padding-bottom:60px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:16px}
+.field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.field input,.field select{width:100%;background:var(--console);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:8px 10px;font:500 14px var(--c)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:16px 16px 0}
+.chip{border:1px solid var(--line);background:var(--panel2);border-radius:99px;padding:6px 12px;font-size:13.5px}
+.chip:hover{border-color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font:500 13px var(--c);color:var(--muted)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.best td{background:rgba(241,207,104,.08)}
+.drop{margin:16px;border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center}
+.drop.over{border-color:var(--s-probe)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0 0 20px}
+@media (max-width:700px){.kpis{grid-template-columns:1fr}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi b{display:block;font:700 34px/1 var(--c);margin-bottom:6px}
+.sec{margin-bottom:20px}
+.sec .panel-h{padding-bottom:4px}
+.pad{padding:0 16px 16px}
+.cm{display:grid;grid-template-columns:110px repeat(5,1fr);gap:3px;font:500 13px var(--c)}
+.cm div{padding:8px 4px;text-align:center;border-radius:4px}
+.cm .h{color:var(--muted)}
+.hbar{display:grid;grid-template-columns:150px 1fr 54px;gap:10px;align-items:center;font-size:13.5px;margin:5px 0}
+.hbar i{display:block;height:10px;border-radius:3px;background:var(--s-r2l)}
+.hbar b{text-align:right;font:600 13.5px var(--c)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){.cols2{grid-template-columns:1fr}}
+footer{border-top:1px solid var(--line);padding:18px 0 34px;font-size:13px;color:var(--muted)}
+footer .wrap{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a href="#" class="brand" aria-label="NetSentry home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#24333e"/><path d="M6 21h20M6 16h14M6 11h8" stroke="#f0a48a" stroke-width="3" stroke-linecap="round"/></svg>NetSentry</a>
+  <span class="live" id="liveTag"><span class="pulse"></span><span id="liveText">Monitoring</span></span>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" aria-selected="true" data-view="live">Live monitor</button>
+    <button role="tab" aria-selected="false" data-view="inspect">Inspect a connection</button>
+    <button role="tab" aria-selected="false" data-view="scan">Scan a file</button>
+    <button role="tab" aria-selected="false" data-view="model">How it works</button>
+  </nav>
+</div></header>
+
+<main>
+<!-- ============ LIVE ============ -->
+<section class="view" id="view-live"><div class="wrap">
+  <div class="intro">
+    <div>
+      <h1>Every connection on the network, checked as it arrives</h1>
+      <p>This board replays real traffic from the NSL-KDD test set. Each strip is one connection; attacks are coloured by type. Click any strip to see why it was flagged.</p>
+    </div>
+    <div class="controls">
+      <button class="btn" id="pause">Pause</button>
+      <select class="btn" id="speed" aria-label="Speed"><option value="1500">Slow</option><option value="700" selected>Normal</option><option value="250">Fast</option></select>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-h"><h2>Incoming connections</h2><span class="small muted" id="shown"></span></div>
+      <div class="colhead" style="--cols:66px minmax(200px,1.9fr) minmax(100px,.9fr) 92px minmax(140px,1.1fr) 46px"><span>Time</span><span>Source → destination</span><span>Service</span><span style="text-align:right">Bytes out / in</span><span>Verdict</span><span style="text-align:right">Conf.</span></div>
+      <div class="board" id="board" aria-live="off"></div>
+    </div>
+    <div class="side">
+      <div class="stats">
+        <div class="stat"><b id="sTotal">0</b><span class="small muted">connections</span></div>
+        <div class="stat"><b id="sAlerts" style="color:var(--s-dos)">0</b><span class="small muted">alerts</span></div>
+        <div class="stat"><b id="sRate">0%</b><span class="small muted">alert rate</span></div>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><h2>Alerts by type</h2><span class="small muted">this session</span></div>
+        <div id="fams" style="padding-bottom:8px"></div>
+        <div class="spark"><svg id="spark" width="100%" height="46" viewBox="0 0 300 46" preserveAspectRatio="none" role="img" aria-label="Alerts over time"></svg>
+          <div class="small muted" style="display:flex;justify-content:space-between"><span>alerts per 10 connections</span><span>now</span></div></div>
+      </div>
+      <div class="panel" id="detail"><div class="empty">Click a strip to see why it was flagged, which MITRE ATT&CK technique it matches, and what to do.</div></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ INSPECT ============ -->
+<section class="view" id="view-inspect" hidden><div class="wrap page">
+  <div class="intro"><div><h1>Inspect a single connection</h1>
+    <p>Start from a real example, change any value, and see how the verdict and the explanation change.</p></div></div>
+  <div class="panel">
+    <div class="chips" id="presets"></div>
+    <div class="form" id="form"></div>
+    <div style="padding:0 16px 16px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="analyze">Analyze connection</button><span class="small muted">Fields not shown keep the example's values.</span></div>
+  </div>
+  <div class="panel" id="inspectOut" style="margin-top:16px" hidden></div>
+</div></section>
+
+<!-- ============ SCAN ============ -->
+<section class="view" id="view-scan" hidden><div class="wrap page">
+  <div class="intro"><div><h1>Scan a traffic file</h1>
+    <p>Upload connections in NSL-KDD CSV format (41 feature columns, label column optional). Up to 20,000 rows.</p></div></div>
+  <div class="panel">
+    <div class="drop" id="drop"><p style="margin:0 0 12px"><b>Drop a CSV here</b> or</p>
+      <button class="btn primary" id="pick">Choose a file</button><input type="file" id="file" accept=".csv,.txt" class="sr" tabindex="-1">
+      <p class="small muted" style="margin:12px 0 0"><a href="#" id="trySample">Scan a 500-connection sample</a> · <a href="/api/sample.csv">download the sample</a></p></div>
+    <div id="scanOut"></div>
+  </div>
+</div></section>
+
+<!-- ============ MODEL ============ -->
+<section class="view" id="view-model" hidden><div class="wrap page">
+  <div class="intro"><div><h1>How NetSentry decides</h1>
+    <p>A LightGBM classifier recognises known attack types. An Isolation Forest, trained only on normal traffic, flags anything that doesn't look normal, which catches attacks the classifier has never seen. All numbers below are from the official NSL-KDD test set, which the model never trained on.</p></div></div>
+  <div id="modelOut"><p class="muted">Loading the evaluation report…</p></div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><span>Research and portfolio project. Trained on NSL-KDD (Tavallaee et al., 2009); addresses on the live board are randomly generated.</span><span><a href="/docs">API docs</a> · <a href="https://github.com/tanmay-madan/netsentry" target="_blank" rel="noopener">Source on GitHub</a></span></div></footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLOR = {normal:'var(--s-normal)', dos:'var(--s-dos)', probe:'var(--s-probe)', r2l:'var(--s-r2l)', u2r:'var(--s-u2r)', anomaly:'var(--s-anom)'};
+const NAME = {normal:'Normal', dos:'Denial of service', probe:'Scanning / probing', r2l:'Remote access attempt', u2r:'Privilege escalation', anomaly:'Unusual traffic'};
+const fmtB = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(1)+'k' : String(n);
+async function get(u){ const r=await fetch(u); if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail||'Request failed'); return r.json(); }
+async function post(u,b,form){ const r=await fetch(u,{method:'POST',headers:form?{}:{'content-type':'application/json'},body:form?b:JSON.stringify(b)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.detail?.[0]?.msg||j.detail||'Request failed'); return j; }
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{ location.hash=b.dataset.view; }));
+function show(v){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected', b.dataset.view===v));
+  document.querySelectorAll('.view').forEach(s=>s.hidden = s.id!=='view-'+v);
+  if(v==='model') loadModel(); if(v==='inspect') loadPresets();
+}
+const route=()=>{ const h=location.hash.slice(1); show(['inspect','scan','model'].includes(h)?h:'live'); };
+window.addEventListener('hashchange', route); route();
+
+/* ---------- live board ---------- */
+let offset=0, running=true, timer=null, seen=0, alerts=0, selected=null;
+const counts={dos:0,probe:0,r2l:0,u2r:0,anomaly:0}, history=[];
+const MAX_STRIPS=16, board=$('#board');
+let clock = new Date(); clock.setHours(9,12,0,0);
+function tick(){ clock = new Date(clock.getTime() + 800 + Math.random()*2400); return clock.toTimeString().slice(0,8); }
+function stripFor(c, animate){
+  const kind = c.verdict==='anomaly' ? 'anomaly' : c.family;
+  const el=document.createElement('button');
+  el.className = `strip ${kind}${c.verdict!=='normal'?' alert':''}${animate?' feed':''}`;
+  el.dataset.id=c.id;
+  el.setAttribute('aria-label', `${c.src_ip} to ${c.dst_ip}, ${c.service}, ${NAME[kind]}`);
+  el.innerHTML = `<span class="t">${c._t}</span>
+    <span class="addr">${esc(c.src_ip)} <span class="dst">→ ${esc(c.dst_ip)}</span></span>
+    <span class="svc">${esc(c.protocol)}/${esc(c.service)} <span style="opacity:.6">${esc(c.flag)}</span></span>
+    <span class="by">${fmtB(c.bytes_out)} / ${fmtB(c.bytes_in)}</span>
+    <span class="v">${c.verdict==='normal'?'Normal':esc(NAME[kind])}</span>
+    <span class="c">${c.verdict==='anomaly'?'new':Math.round(c.confidence*100)+'%'}</span>`;
+  el.addEventListener('click',()=>openDetail(c.id, el));
+  return el;
+}
+async function pull(n){
+  try{
+    const r = await get(`/api/stream?offset=${offset}&n=${n}`); offset=r.offset;
+    for(const c of r.items){
+      c._t=tick(); seen++;
+      const kind = c.verdict==='anomaly'?'anomaly':c.family;
+      if(c.verdict!=='normal'){ alerts++; counts[kind]++; }
+      history.push(c.verdict!=='normal'?1:0);
+      board.prepend(stripFor(c, n<4));
+      // auto-open the first alert so the detail panel is never empty for long
+      if(selected===null && c.verdict!=='normal'){ selected=c.id; openDetail(c.id, board.firstElementChild); }
+    }
+    while(board.children.length>MAX_STRIPS) board.lastElementChild.remove();
+    drawStats();
+  }catch(e){ $('#liveText').textContent='Connection to server lost'; }
+}
+function drawStats(){
+  $('#sTotal').textContent=seen.toLocaleString(); $('#sAlerts').textContent=alerts.toLocaleString();
+  $('#sRate').textContent=(seen?Math.round(alerts/seen*100):0)+'%'; $('#shown').textContent=`latest ${Math.min(seen,MAX_STRIPS)} of ${seen.toLocaleString()}`;
+  const max=Math.max(1,...Object.values(counts));
+  $('#fams').innerHTML = Object.entries(counts).map(([k,v])=>`<div class="fam"><span>${NAME[k]}</span><i style="width:${v/max*100}%;background:${COLOR[k]};min-width:3px"></i><b>${v}</b></div>`).join('');
+  // sparkline: alerts per 10 connections, last 30 buckets
+  const b=[]; for(let i=0;i<history.length;i+=10) b.push(history.slice(i,i+10).reduce((a,x)=>a+x,0));
+  const pts=b.slice(-30); if(pts.length<2){ $('#spark').innerHTML=''; return; }
+  const w=300/(pts.length-1), path=pts.map((v,i)=>`${i?'L':'M'}${(i*w).toFixed(1)},${(44-v/10*40).toFixed(1)}`).join(' ');
+  $('#spark').innerHTML=`<path d="${path} L300,46 L0,46Z" fill="rgba(240,164,138,.18)"/><path d="${path}" fill="none" stroke="var(--s-dos)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+}
+function loop(){ clearInterval(timer); if(running) timer=setInterval(()=>pull(1), +$('#speed').value); }
+$('#pause').addEventListener('click',()=>{ running=!running; $('#pause').textContent=running?'Pause':'Resume';
+  $('#liveTag').classList.toggle('paused',!running); $('#liveText').textContent=running?'Monitoring':'Paused'; loop(); });
+$('#speed').addEventListener('change',loop);
+pull(MAX_STRIPS).then(loop);
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('#speed').value='1500'; }
+
+function impactRows(ex){
+  const max=Math.max(...ex.map(e=>Math.abs(e.impact)),0.001);
+  return ex.map(e=>`<div class="impact"><span>${esc(e.label)}</span><span class="val">${esc(e.value)}</span>
+    <span><span class="bar2" style="display:block;width:${Math.abs(e.impact)/max*100}%;background:${e.impact>=0?COLOR[e.toward]:'var(--muted)'}"></span></span></div>`).join('');
+}
+function verdictBlock(a){
+  const kind = a.verdict==='anomaly'?'anomaly':a.family;
+  return `<span class="pill" style="background:${COLOR[kind]}">${a.verdict==='normal'?'Normal traffic':a.verdict==='anomaly'?'Unusual: possible new attack':'Attack detected'}</span>
+    <h3 style="margin-top:10px">${esc(a.family_name)}</h3>
+    <dl class="kv">
+      ${a.mitre?`<dt>MITRE ATT&amp;CK</dt><dd><a href="https://attack.mitre.org/techniques/${esc(a.mitre.id.split(' ')[0])}/" target="_blank" rel="noopener">${esc(a.mitre.id)}</a> ${esc(a.mitre.name)}</dd>`:''}
+      <dt>Attack probability</dt><dd>${Math.round(a.attack_probability*100)}%</dd>
+      <dt>Anomaly score</dt><dd>${a.anomaly_score.toFixed(3)} <span class="muted">(alert above ${a.anomaly_threshold?.toFixed(3)})</span></dd>
+    </dl>
+    ${a.explanation.length?`<div class="small muted" style="margin:14px 0 4px">What drove this verdict</div>${impactRows(a.explanation)}`:''}
+    <div class="resp"><b>What to do:</b> ${esc(a.response)}</div>`;
+}
+async function openDetail(id, el){
+  selected=id; document.querySelectorAll('.strip.sel').forEach(s=>s.classList.remove('sel')); el?.classList.add('sel');
+  try{
+    const a = await get('/api/connection/'+id), c=a.connection;
+    const right = (c.truth.family==='normal') === (a.verdict==='normal');
+    $('#detail').innerHTML = `<div class="detail">
+      <div class="small muted" style="margin-bottom:8px">${esc(c.src_ip)} → ${esc(c.dst_ip)} · ${esc(c.protocol)}/${esc(c.service)} · flag ${esc(c.flag)}</div>
+      ${verdictBlock(a)}
+      <p class="truth">Dataset label: <b>${esc(c.truth.attack)}</b> (${esc(NAME[c.truth.family]||c.truth.family)}). ${right?'NetSentry got this one right.':'NetSentry got this one wrong.'}</p></div>`;
+  }catch(e){ $('#detail').innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ---------- inspect ---------- */
+const FIELDS = [
+  ['protocol_type','Protocol',['tcp','udp','icmp']], ['service','Service'], ['flag','Status flag',['SF','S0','REJ','RSTO','RSTR','SH','S1','S2','S3','OTH','RSTOS0']],
+  ['duration','Duration (s)'], ['src_bytes','Bytes sent'], ['dst_bytes','Bytes received'],
+  ['count','Connections to same host (2 s)'], ['srv_count','Connections to same service (2 s)'],
+  ['serror_rate','SYN error rate'], ['rerror_rate','Rejected rate'], ['same_srv_rate','Share to same service'],
+  ['dst_host_count','Host connections (last 100)'], ['dst_host_srv_count','Service connections (last 100)'],
+  ['num_failed_logins','Failed logins'], ['logged_in','Logged in (0/1)'], ['root_shell','Root shell (0/1)'], ['hot','"Hot" actions']];
+let presetsLoaded=false, current=null;
+async function loadPresets(){
+  if(presetsLoaded) return; presetsLoaded=true;
+  const ps = await get('/api/presets');
+  $('#presets').innerHTML = ps.map((p,i)=>`<button class="chip" data-p="${i}">${esc(p.label)}</button>`).join('');
+  $('#presets').querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{ fill(ps[b.dataset.p]); runInspect(); }));
+  fill(ps[1]||ps[0]);
+}
+function fill(p){
+  current = JSON.parse(JSON.stringify(p));
+  $('#form').innerHTML = FIELDS.map(([k,l,opts])=>{
+    const v = ['protocol_type','service','flag'].includes(k) ? p[k] : p.values[k];
+    return `<div class="field"><label for="f-${k}">${l}</label>${opts?`<select id="f-${k}">${opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:`<input id="f-${k}" value="${esc(v)}" ${['protocol_type','service','flag'].includes(k)?'':'inputmode="decimal"'}>`}</div>`;
+  }).join('');
+}
+async function runInspect(){
+  const body={protocol_type:$('#f-protocol_type').value, service:$('#f-service').value.trim(), flag:$('#f-flag').value, values:{...current.values}};
+  FIELDS.slice(3).forEach(([k])=>{ const v=parseFloat($('#f-'+k).value); if(!isNaN(v)) body.values[k]=v; });
+  try{ const a=await post('/api/analyze', body); const o=$('#inspectOut'); o.hidden=false; o.innerHTML=`<div class="detail">${verdictBlock(a)}<p class="truth">Analyzed in ${a.latency_ms} ms.</p></div>`; }
+  catch(e){ alert(e.message); }
+}
+$('#analyze').addEventListener('click', runInspect);
+
+/* ---------- scan ---------- */
+const drop=$('#drop');
+$('#pick').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',e=>{ if(e.target.files[0]) scan(e.target.files[0]); e.target.value=''; });
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) scan(f); });
+$('#trySample').addEventListener('click', async e=>{ e.preventDefault(); const b=await (await fetch('/api/sample.csv')).blob(); scan(new File([b],'sample.csv')); });
+async function scan(f){
+  $('#scanOut').innerHTML='<p class="pad muted">Scanning…</p>';
+  try{
+    const fd=new FormData(); fd.append('file',f); const r=await post('/api/scan',fd,true);
+    const s=r.summary, entries=[['dos',s.dos],['probe',s.probe],['r2l',s.r2l],['u2r',s.u2r],['anomaly',s.anomaly],['normal',s.normal-s.anomaly]];
+    const max=Math.max(1,...entries.map(e=>e[1]));
+    $('#scanOut').innerHTML = `<div class="pad"><h2 style="font-size:20px;margin-bottom:6px">${r.total.toLocaleString()} connections · ${r.alerts.toLocaleString()} alerts (${Math.round(r.alerts/r.total*100)}%)</h2>
+      ${entries.map(([k,v])=>`<div class="fam" style="padding:3px 0"><span>${NAME[k]}</span><i style="width:${v/max*100}%;background:${COLOR[k]};min-width:3px"></i><b>${v.toLocaleString()}</b></div>`).join('')}
+      <div style="overflow-x:auto;margin-top:16px"><table><thead><tr><th>Row</th><th>Service</th><th>Flag</th><th>Verdict</th><th class="n">Attack prob.</th>${r.rows[0]?.label!=null?'<th>File label</th>':''}</tr></thead><tbody>
+      ${r.rows.slice(0,100).map(x=>{const k=x.novel?'anomaly':x.family; return `<tr><td>${x.row}</td><td>${esc(x.service)}</td><td>${esc(x.flag)}</td><td><span class="pill" style="background:${COLOR[k]}">${NAME[k]}</span></td><td class="n">${Math.round(x.p_attack*100)}%</td>${x.label!=null?`<td class="muted">${esc(x.label)}</td>`:''}</tr>`}).join('')}
+      </tbody></table></div><p class="small muted">Showing the first ${Math.min(100,r.rows.length)} rows.</p></div>`;
+  }catch(e){ $('#scanOut').innerHTML=`<p class="pad" style="color:var(--s-dos)">${esc(e.message)}</p>`; }
+}
+
+/* ---------- model ---------- */
+let modelLoaded=false;
+async function loadModel(){
+  if(modelLoaded) return;
+  try{
+    const m=await get('/api/insights'); modelLoaded=true;
+    const pct=x=>(x*100).toFixed(1)+'%', P=m.comparison[m.production_model];
+    const names={logreg:'Logistic regression',random_forest:'Random forest',mlp:'Neural network (MLP)',lightgbm:'LightGBM'};
+    const cm=m.confusion_matrix, labs=['Normal','DoS','Probe','R2L','U2R'];
+    const newA=Object.entries(m.per_new_attack).sort((a,b)=>b[1].n-a[1].n);
+    $('#modelOut').innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><b>${pct(P.hybrid.accuracy)}</b><span class="small muted">accuracy on ${m.datasets.test.toLocaleString()} test connections (normal vs attack)</span></div>
+        <div class="kpi"><b>${pct(P.hybrid.new_attack_detection)}</b><span class="small muted">of brand-new attack types caught, up from ${pct(P.classifier_only.new_attack_detection)} without the anomaly detector</span></div>
+        <div class="kpi"><b>${pct(P.hybrid.false_alarm_rate)}</b><span class="small muted">of normal connections wrongly flagged</span></div>
+      </div>
+      <div class="panel sec"><div class="panel-h"><h2>Four models, with and without the anomaly detector</h2></div><div class="pad" style="overflow-x:auto">
+        <table><thead><tr><th>Model</th><th>Mode</th><th class="n">Accuracy</th><th class="n">F1</th><th class="n">New attacks caught</th><th class="n">False alarms</th></tr></thead><tbody>
+        ${Object.entries(m.comparison).map(([k,r])=>['classifier_only','hybrid'].map(md=>`<tr class="${k===m.production_model&&md==='hybrid'?'best':''}"><td>${names[k]}${k===m.production_model&&md==='hybrid'?' <span class="muted small">(in use)</span>':''}</td><td class="muted">${md==='hybrid'?'+ anomaly detector':'classifier only'}</td><td class="n">${pct(r[md].accuracy)}</td><td class="n">${r[md].f1.toFixed(3)}</td><td class="n">${pct(r[md].new_attack_detection)}</td><td class="n">${pct(r[md].false_alarm_rate)}</td></tr>`).join('')).join('')}
+        </tbody></table><p class="small muted">Adding the anomaly detector lifts new-attack detection for every model, at a cost of about half a percentage point in false alarms.</p></div></div>
+
+      <div class="cols2">
+        <div class="panel sec"><div class="panel-h"><h2>Detection by attack type</h2></div><div class="pad">
+          ${Object.entries(m.per_family).map(([k,v])=>`<div class="hbar"><span>${NAME[k]}</span><i style="width:${v.detected*100}%;background:${COLOR[k]}"></i><b>${pct(v.detected)}</b></div>`).join('')}
+          <p class="small muted">Remote-access attacks are the weak spot: most are SNMP attacks that look identical to normal SNMP traffic in this dataset, and training has only 995 examples of the type versus 2,887 in the test set.</p></div></div>
+        <div class="panel sec"><div class="panel-h"><h2>What the model looks at most</h2></div><div class="pad">
+          ${m.feature_importance.slice(0,8).map(f=>`<div class="hbar"><span style="font-size:13px">${esc(f.label)}</span><i style="width:${f.share/m.feature_importance[0].share*100}%"></i><b>${pct(f.share)}</b></div>`).join('')}</div></div>
+      </div>
+
+      <div class="panel sec"><div class="panel-h"><h2>Attacks it never saw during training</h2><span class="small muted">${m.datasets.new_attack_types.length} types · ${m.datasets.new_attack_connections.toLocaleString()} connections</span></div><div class="pad">
+        ${newA.map(([a,v])=>`<div class="hbar"><span>${esc(a)} <span class="muted small">(${v.n})</span></span><i style="width:${v.detected*100}%;background:${COLOR[v.family]};min-width:2px"></i><b>${pct(v.detected)}</b></div>`).join('')}</div></div>
+
+      <div class="panel sec"><div class="panel-h"><h2>Confusion matrix</h2><span class="small muted">rows: true type · columns: predicted</span></div><div class="pad" style="overflow-x:auto">
+        <div class="cm"><div class="h"></div>${labs.map(l=>`<div class="h">${l}</div>`).join('')}
+        ${cm.matrix.map((row,i)=>{const t=row.reduce((a,b)=>a+b,0); return `<div class="h" style="text-align:right">${labs[i]}</div>`+row.map((v,j)=>`<div style="background:${i===j?'rgba(111,211,154,'+(.15+.6*v/t)+')':'rgba(240,164,138,'+(v? .1+.6*v/t:0)+')'}">${v.toLocaleString()}</div>`).join('')}).join('')}</div></div></div>
+
+      <div class="panel sec"><div class="panel-h"><h2>Data and limits</h2></div><div class="pad">
+        <p>Trained on ${m.datasets.train.toLocaleString()} connections from NSL-KDD's training set (20% held out to tune the anomaly threshold), tested on the official ${m.datasets.test.toLocaleString()}-connection test set.</p>
+        <p class="muted">NSL-KDD is a research benchmark from simulated 1998 traffic. It's well suited to comparing methods, but modern networks look different, so a production system would need retraining on current traffic, for example with CIC-IDS2017 or your own flow logs.</p></div></div>`;
+  }catch(e){ $('#modelOut').innerHTML='<p class="muted">Couldn\'t load the report. Run python -m netsentry.train on the server.</p>'; }
+}
+</script>
+</body>
+</html>
