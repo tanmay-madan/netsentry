@@ -1,29 +1,37 @@
 """NetSentry REST API + live monitoring dashboard.
 
 Run:  uvicorn netsentry.api:app --reload --app-dir src
-Docs: http://localhost:8000/docs  (dashboard coming next)
+Docs: http://localhost:8000/docs
 """
 from __future__ import annotations
 
+import io
+import json
 import logging
 import time
 from functools import lru_cache
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .data import COLUMNS, FAMILY_INFO
+from .data import COLUMNS, FAMILIES, FAMILY_INFO, ROOT
 from .model import NetSentry
 from .train import MODEL_PATH, REPLAY
 
+WEB = ROOT / "web"
+INSIGHTS = ROOT / "reports" / "insights.json"
+MAX_ROWS = 20000
 
 log = logging.getLogger("netsentry")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 app = FastAPI(title="NetSentry API", version=NetSentry.version,
               description="Machine-learning network intrusion detection with explanations and new-attack detection.")
+app.mount("/static", StaticFiles(directory=WEB), name="static")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
@@ -84,6 +92,11 @@ def _to_frame(c: Connection) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ routes
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(WEB / "index.html")
+
+
 @app.get("/health")
 def health():
     m = get_model()
@@ -112,9 +125,71 @@ def connection(cid: int):
     return out
 
 
+@app.get("/api/presets")
+def presets():
+    """One real example of each traffic type, for the 'Inspect a connection' page."""
+    df = get_replay()
+    picks = {"Normal web browsing": ("normal", "normal"), "SYN flood (neptune)": ("dos", "neptune"),
+             "Port scan (portsweep)": ("probe", "portsweep"), "Password guessing (guess_passwd)": ("r2l", "guess_passwd"),
+             "Buffer overflow": ("u2r", "buffer_overflow"), "New attack: apache2": ("dos", "apache2")}
+    out = []
+    for label, (fam, atk) in picks.items():
+        g = df[(df["family"] == fam) & (df["attack"] == atk)]
+        if fam == "normal":
+            g = g[(g["service"] == "http") & (g["flag"] == "SF")]
+        if len(g):
+            r = g.iloc[0]
+            out.append({"label": label, "protocol_type": r["protocol_type"], "service": r["service"], "flag": r["flag"],
+                        "values": {c: float(r[c]) for c in COLUMNS if c not in ("protocol_type", "service", "flag")}})
+    return out
+
+
 @app.post("/api/analyze")
 def analyze(c: Connection):
     t0 = time.perf_counter()
     out = get_model().analyze(_to_frame(c))
     out["latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
     return out
+
+
+@app.post("/api/scan")
+async def scan(file: UploadFile = File(...)):
+    """Upload connections in NSL-KDD CSV format (41 feature columns, optional label columns)."""
+    raw = (await file.read()).decode("utf-8", errors="ignore")
+    try:
+        df = pd.read_csv(io.StringIO(raw), header=None)
+        if isinstance(df.iloc[0, 0], str) and not df.iloc[0, 0].replace(".", "").isdigit():
+            df = pd.read_csv(io.StringIO(raw))  # has a header row
+        else:
+            names = COLUMNS + (["attack"] if df.shape[1] >= 42 else []) + (["difficulty"] if df.shape[1] >= 43 else [])
+            df = df.iloc[:, :len(names)]
+            df.columns = names
+    except Exception:
+        raise HTTPException(400, "Couldn't read the CSV. Use NSL-KDD format: 41 feature columns per row.")
+    missing = [c for c in COLUMNS if c not in df.columns]
+    if missing:
+        raise HTTPException(400, f"Missing columns: {', '.join(missing[:5])}")
+    df = df.head(MAX_ROWS)
+    pred = get_model().predict(df)
+    summary = {f: int((pred["family"] == f).sum()) for f in FAMILIES}
+    summary["anomaly"] = int(pred["novel"].sum())
+    rows = [{"row": int(i), "service": df["service"].iloc[i], "flag": df["flag"].iloc[i],
+             "family": pred["family"].iloc[i], "novel": bool(pred["novel"].iloc[i]),
+             "p_attack": round(float(pred["p_attack"].iloc[i]), 4),
+             "label": df["attack"].iloc[i] if "attack" in df else None} for i in range(min(len(df), 300))]
+    return {"total": int(len(df)), "alerts": int(pred["alert"].sum()), "summary": summary, "rows": rows}
+
+
+@app.get("/api/sample.csv", include_in_schema=False)
+def sample_csv():
+    path = ROOT / "data" / "processed" / "sample_500.csv"
+    if not path.exists():
+        get_replay().head(500)[COLUMNS + ["attack"]].to_csv(path, index=False, header=False)
+    return FileResponse(path, filename="netsentry-sample.csv")
+
+
+@app.get("/api/insights")
+def insights():
+    if not INSIGHTS.exists():
+        raise HTTPException(404, "Run training first: python -m netsentry.train")
+    return json.loads(INSIGHTS.read_text())
