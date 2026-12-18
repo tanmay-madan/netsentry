@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <a href="#-quick-start">Quick start</a> ·
-  <a href="#-how-it-works">How it works</a> ·
-  <a href="#-results">Results</a> ·
-  <a href="#-api">API</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#api">API</a> ·
   <a href="#limitations">Limitations</a>
 </p>
 
@@ -39,16 +39,16 @@ On the official NSL-KDD test set, which contains **17 attack types that never ap
 
 Every alert comes with its **attack family**, the matching **MITRE ATT&CK** technique, **the features that drove the decision**, and **what to do next**.
 
-## ✨ Features
+## Features
 
 | | |
 |---|---|
-| 🛰️ **Live monitor** | Replays real test traffic as an air-traffic-control-style strip board, with running counters and an alert-rate chart |
-| 🔎 **Explained alerts** | Verdict, MITRE ATT&CK technique, top features (TreeSHAP), recommended response, and the true label, including when the model is wrong |
-| 🧪 **Inspect a connection** | Start from a real SYN flood, port scan, password-guessing or buffer-overflow example, change any value, watch the verdict change |
-| 📂 **Scan a file** | Upload up to 20,000 connections (NSL-KDD CSV) and get a breakdown with per-row results |
-| 📊 **How it works page** | Model comparison, every unseen attack type, confusion matrix, feature importance, and stated limits |
-| ⚙️ **REST API + Docker** | FastAPI with Swagger docs, a Dockerfile ready for Hugging Face Spaces, and CI on every push |
+| **Live monitor** | Replays real test traffic as an air-traffic-control-style strip board, with running counters and an alert-rate chart |
+| **Explained alerts** | Verdict, MITRE ATT&CK technique, top features (TreeSHAP), recommended response, and the true label, including when the model is wrong |
+| **Inspect a connection** | Start from a real SYN flood, port scan, password-guessing or buffer-overflow example, change any value, watch the verdict change |
+| **Scan a file** | Upload up to 20,000 connections (NSL-KDD CSV) and get a breakdown with per-row results |
+| **How it works page** | Model comparison, every unseen attack type, confusion matrix, feature importance, and stated limits |
+| **REST API + Docker** | FastAPI with Swagger docs, a Dockerfile ready for Hugging Face Spaces, and CI on every push |
 
 <table>
   <tr>
@@ -57,7 +57,7 @@ Every alert comes with its **attack family**, the matching **MITRE ATT&CK** tech
   </tr>
 </table>
 
-## 🧠 How it works
+## How it works
 
 <p align="center"><img src="docs/architecture.png" alt="Architecture: connection → preprocessing → LightGBM classifier and Isolation Forest → explained alert" width="100%"></p>
 
@@ -77,7 +77,7 @@ Every alert comes with its **attack family**, the matching **MITRE ATT&CK** tech
 - **Why fold one-hot columns back?** The model sees `service_http`, `service_ftp` and so on, but an analyst thinks in terms of "service". Explanations are summed back to the 41 original features.
 </details>
 
-## 📈 Results
+## Results
 
 Test set: the official **NSL-KDD KDDTest+**, 22,544 connections the model never trained on, including **3,750 connections from 17 attack types that don't exist in training**.
 
@@ -92,7 +92,7 @@ Test set: the official **NSL-KDD KDDTest+**, 22,544 connections the model never 
 | Neural network (MLP) | classifier only | 77.1% | 0.755 | 19.8% | 3.0% |
 | | + anomaly detector | 83.7% | 0.837 | 59.2% | 3.4% |
 | LightGBM | classifier only | 79.1% | 0.781 | 35.9% | 2.8% |
-| **LightGBM** ✅ in use | **+ anomaly detector** | **83.7%** | **0.838** | **63.5%** | **3.2%** |
+| **LightGBM** (in use) | **+ anomaly detector** | **83.7%** | **0.838** | **63.5%** | **3.2%** |
 
 **Detection by family:** DoS 90.1% · Probe 97.7% · Privilege escalation 41.8% · Remote access 12.4%. Classifier ROC-AUC: 0.967.
 
@@ -109,7 +109,7 @@ Test set: the official **NSL-KDD KDDTest+**, 22,544 connections the model never 
 - **No packet capture yet.** The model works on connection-level features; extracting them from live traffic (e.g. with Zeek) is on the roadmap.
 - IP addresses on the live board are randomly generated; NSL-KDD has none.
 
-## 🚀 Quick start
+## Quick start
 
 ```bash
 git clone https://github.com/tanmay-madan/netsentry && cd netsentry
@@ -132,7 +132,7 @@ uvicorn netsentry.api:app --app-dir src
 ```
 </details>
 
-## 🔌 API
+## API
 
 Interactive docs at **`/docs`**.
 
@@ -159,7 +159,7 @@ curl -X POST localhost:8000/api/analyze -H "content-type: application/json" -d '
   "response": "Rate-limit or block the source, enable SYN cookies, …" }
 ```
 
-## 🗂️ Project structure
+## Project structure
 
 ```
 src/netsentry/
@@ -172,14 +172,14 @@ tests/          data, model and API tests
 docs/           dataset notes, screenshots, diagrams
 ```
 
-## 🛣️ Roadmap
+## Roadmap
 
 - [ ] Train and evaluate on CIC-IDS2017 / UNSW-NB15 for modern traffic
 - [ ] Zeek integration to score live traffic from a network interface
 - [ ] Autoencoder anomaly detector, compared against Isolation Forest
 - [ ] LLM-written incident summaries for grouped alerts
 
-## 📚 Data and license
+## Data and license
 
 NSL-KDD: M. Tavallaee, E. Bagheri, W. Lu, A. Ghorbani, *"A Detailed Analysis of the KDD CUP 99 Data Set"*, IEEE CISDA 2009. Downloaded at training time; not stored in this repo.
 
